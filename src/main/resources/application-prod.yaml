@@ -23,3 +23,7 @@ sglif:
   jwt:
     secret: ${JWT_SECRET}
     cookie-secure: ${JWT_COOKIE_SECURE:false}
+  homolog:
+    enabled: ${SGLIF_HOMOLOG_ENABLED:false}
+    token: ${SGLIF_HOMOLOG_TOKEN:}
+    cookie-secure: ${JWT_COOKIE_SECURE:false}

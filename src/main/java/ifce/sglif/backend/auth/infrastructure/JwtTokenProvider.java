@@ -1,5 +1,6 @@
 package ifce.sglif.backend.auth.infrastructure;
 
+import ifce.sglif.backend.shared.infrastructure.homolog.HomologContextHolder;
 import ifce.sglif.backend.usuarios.domain.Usuario;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -43,6 +44,7 @@ public class JwtTokenProvider {
                 .claim("nome", usuario.getNomeCompleto().valor())
                 .claim("role", usuario.getPerfilAcesso().name())
                 .claim("tv", usuario.getTokenVersion())
+                .claim("env", HomologContextHolder.isHomolog() ? "homolog" : "default")
                 .build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }

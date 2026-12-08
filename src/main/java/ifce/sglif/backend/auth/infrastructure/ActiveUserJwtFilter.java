@@ -1,5 +1,6 @@
 package ifce.sglif.backend.auth.infrastructure;
 
+import ifce.sglif.backend.shared.infrastructure.homolog.HomologContextHolder;
 import ifce.sglif.backend.shared.interfaces.ProblemDetailsGlobalExceptionHandler;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -51,6 +52,11 @@ public class ActiveUserJwtFilter extends OncePerRequestFilter {
     }
 
     private boolean isTokenSessionActive(Jwt jwt) {
+        String expectedEnv = HomologContextHolder.isHomolog() ? "homolog" : "default";
+        String tokenEnv = jwt.getClaimAsString("env");
+        if (tokenEnv != null && !expectedEnv.equals(tokenEnv)) {
+            return false;
+        }
         Long idUsuario = parseSubject(jwt.getSubject());
         Long tokenVersion = parseTokenVersion(jwt.getClaim("tv"));
         if (idUsuario == null || tokenVersion == null) {

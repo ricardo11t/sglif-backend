@@ -5,3 +5,7 @@ sglif:
   bootstrap:
     admin:
       enabled: false
+  homolog:
+    enabled: true
+    token: SGLIF-HOMOLOG-TEST-TOKEN
+    cookie-secure: false

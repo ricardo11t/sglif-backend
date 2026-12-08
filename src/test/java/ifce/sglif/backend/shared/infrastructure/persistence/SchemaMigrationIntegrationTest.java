@@ -33,12 +33,13 @@ class SchemaMigrationIntegrationTest {
     private TransactionTemplate transactionTemplate;
 
     @Test
-    void flywayAppliesV1ThroughV3AndCreatesAll16Tables() {
+    void flywayAppliesV1ThroughV4AndCreatesAll17Tables() {
         var applied = flyway.info().applied();
-        assertThat(applied).hasSize(3);
+        assertThat(applied).hasSize(4);
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("1");
         assertThat(applied[1].getVersion().getVersion()).isEqualTo("2");
         assertThat(applied[2].getVersion().getVersion()).isEqualTo("3");
+        assertThat(applied[3].getVersion().getVersion()).isEqualTo("4");
 
         Long seqTagSample = jdbcTemplate.queryForObject("SELECT nextval('seq_equipamento_tag_interna')", Long.class);
         assertThat(seqTagSample).isPositive();
@@ -55,6 +56,7 @@ class SchemaMigrationIntegrationTest {
         assertThat(tables).containsExactlyInAnyOrder(
                 "usuario",
                 "refresh_token",
+                "token_primeiro_acesso",
                 "laboratorio",
                 "disciplina",
                 "docente_laboratorio",

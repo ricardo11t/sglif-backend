@@ -75,6 +75,8 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> {
             auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
             auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll();
+            auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/primeiro-acesso/**").permitAll();
+            auth.requestMatchers("/api/v1/homolog/**").permitAll();
             auth.requestMatchers(HttpMethod.GET, "/api/v1/public/laboratorios", "/api/v1/public/laboratorios/**").permitAll();
             if (swaggerEnabled) {
                 auth.requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll();
@@ -109,7 +111,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "X-Homolog-Token"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 

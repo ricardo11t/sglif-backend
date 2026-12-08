@@ -84,3 +84,8 @@ sglif:
       matricula: ${SGLIF_BOOTSTRAP_ADMIN_MATRICULA:SIAPE-ADMIN-01}
       email: ${SGLIF_BOOTSTRAP_ADMIN_EMAIL:admin@ifce.edu.br}
       password: ${SGLIF_BOOTSTRAP_ADMIN_PASSWORD:}
+  homolog:
+    enabled: ${SGLIF_HOMOLOG_ENABLED:true}
+    token: ${SGLIF_HOMOLOG_TOKEN:SGLIF-HOMOLOG-2026}
+    cookie-name: sglif_homolog_token
+    cookie-secure: ${JWT_COOKIE_SECURE:false}
