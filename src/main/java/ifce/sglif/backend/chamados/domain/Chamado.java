@@ -10,9 +10,12 @@ import java.util.Objects;
  */
 public class Chamado {
 
+    public static final String MSG_UC11_E1_DOCENTE_OBRIGATORIO =
+            "Por favor, selecione o docente presente durante a aula para prosseguir";
+
     private final Long id;
     private final String protocolo;
-    private final CategoriaProblema categoriaProblema;
+    private CategoriaProblema categoriaProblema;
     private final Long idDocentePresente;
     private final Long idSolicitante;
     private Long idTecnicoAtribuido;
@@ -149,6 +152,50 @@ public class Chamado {
                 agora);
     }
 
+    public static Chamado abrirManutencaoManual(
+            String protocolo,
+            Long idSolicitante,
+            boolean solicitanteEhAluno,
+            Long idDocentePresente,
+            Long idLabOrigem,
+            Long idEquipamento,
+            CategoriaProblema categoriaProblema,
+            String descricao,
+            Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (solicitanteEhAluno && idDocentePresente == null) {
+            throw new BusinessRuleException("DOCENTE_PRESENTE_OBRIGATORIO", MSG_UC11_E1_DOCENTE_OBRIGATORIO);
+        }
+        return new Chamado(
+                null,
+                protocolo,
+                categoriaProblema != null ? categoriaProblema : CategoriaProblema.HARDWARE,
+                idDocentePresente,
+                idSolicitante,
+                null,
+                idLabOrigem,
+                null,
+                idEquipamento,
+                TipoChamado.MANUTENCAO,
+                PrioridadeChamado.MEDIA,
+                StatusChamado.ABERTO,
+                descricao,
+                null,
+                null,
+                null,
+                agora,
+                null,
+                null,
+                agora);
+    }
+
+    public static String formatUc11E2(String protocolo) {
+        String ref = (protocolo == null || protocolo.isBlank()) ? "SEM_PROTOCOLO" : protocolo.trim();
+        return "Este equipamento já possui um chamado ativo ou manutenção em andamento (Protocolo #"
+                + ref
+                + ").";
+    }
+
     public static Chamado reconstituir(
             Long id,
             String protocolo,
@@ -225,6 +272,82 @@ public class Chamado {
         }
         this.statusChamado = StatusChamado.CANCELADO;
         this.motivoCancelamento = motivoNormalizado;
+        this.dataFechamento = agora;
+        this.atualizadoEm = agora;
+    }
+
+    public void triar(
+            CategoriaProblema novaCategoria,
+            PrioridadeChamado novaPrioridade,
+            Long idTecnicoResponsavel,
+            Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (tipoChamado != TipoChamado.MANUTENCAO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "Apenas chamados de manutenção podem passar pela triagem técnica.");
+        }
+        if (statusChamado != StatusChamado.ABERTO && statusChamado != StatusChamado.EM_ATENDIMENTO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "Apenas chamados em ABERTO ou EM_ATENDIMENTO podem ser triados.");
+        }
+        if (idTecnicoResponsavel == null) {
+            throw new BusinessRuleException(
+                    "TECNICO_OBRIGATORIO",
+                    "É obrigatório atribuir um técnico responsável na triagem.");
+        }
+        if (novaCategoria != null) {
+            this.categoriaProblema = novaCategoria;
+        }
+        if (novaPrioridade != null) {
+            this.prioridade = novaPrioridade;
+        }
+        this.idTecnicoAtribuido = idTecnicoResponsavel;
+        this.statusChamado = StatusChamado.EM_ATENDIMENTO;
+        if (this.dataTriagem == null) {
+            this.dataTriagem = agora;
+        }
+        this.atualizadoEm = agora;
+    }
+
+    public void solicitarInformacao(Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (statusChamado != StatusChamado.ABERTO && statusChamado != StatusChamado.EM_ATENDIMENTO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "Só é possível solicitar informações para chamados em ABERTO ou EM_ATENDIMENTO.");
+        }
+        this.statusChamado = StatusChamado.AGUARDANDO_INFORMACAO;
+        this.atualizadoEm = agora;
+    }
+
+    public void responderInformacao(Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (statusChamado != StatusChamado.AGUARDANDO_INFORMACAO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "O chamado não está aguardando resposta do solicitante.");
+        }
+        this.statusChamado = (this.idTecnicoAtribuido != null || this.dataTriagem != null)
+                ? StatusChamado.EM_ATENDIMENTO
+                : StatusChamado.ABERTO;
+        this.atualizadoEm = agora;
+    }
+
+    public void concluirPorOrdemServico(Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (tipoChamado != TipoChamado.MANUTENCAO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "Apenas chamados de manutenção são concluídos por Ordem de Serviço.");
+        }
+        if (statusChamado != StatusChamado.EM_ATENDIMENTO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "O chamado deve estar EM_ATENDIMENTO para ser concluído pela Ordem de Serviço.");
+        }
+        this.statusChamado = StatusChamado.CONCLUIDO;
         this.dataFechamento = agora;
         this.atualizadoEm = agora;
     }

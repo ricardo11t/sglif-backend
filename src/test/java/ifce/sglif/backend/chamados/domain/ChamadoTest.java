@@ -78,4 +78,77 @@ class ChamadoTest {
         assertThatThrownBy(() -> manutencao.confirmarRecebimento(AGORA.plusSeconds(15)))
                 .isInstanceOf(BusinessRuleException.class);
     }
+
+    @Test
+    void deveExigirDocentePresenteApenasParaAlunoUc11E1ECumprirDe01NaTriagemEConclusao() {
+        assertThatThrownBy(() -> Chamado.abrirManutencaoManual(
+                "CHM-20261208-010",
+                20L,
+                true,
+                null,
+                1L,
+                50L,
+                CategoriaProblema.HARDWARE,
+                "PC sem sinal de vídeo.",
+                AGORA))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining(Chamado.MSG_UC11_E1_DOCENTE_OBRIGATORIO);
+
+        Chamado alunoChamado = Chamado.abrirManutencaoManual(
+                "CHM-20261208-011",
+                20L,
+                true,
+                30L,
+                1L,
+                null,
+                CategoriaProblema.ELETRICA_INFRA,
+                "Tomada da bancada 3 em curto.",
+                AGORA);
+        assertThat(alunoChamado.getIdDocentePresente()).isEqualTo(30L);
+        assertThat(alunoChamado.getPrioridade()).isEqualTo(PrioridadeChamado.MEDIA);
+        assertThat(alunoChamado.getStatusChamado()).isEqualTo(StatusChamado.ABERTO);
+
+        // UC07-E1 antes da triagem retorna para ABERTO após resposta
+        alunoChamado.solicitarInformacao(AGORA.plusSeconds(30));
+        assertThat(alunoChamado.getStatusChamado()).isEqualTo(StatusChamado.AGUARDANDO_INFORMACAO);
+        alunoChamado.responderInformacao(AGORA.plusSeconds(60));
+        assertThat(alunoChamado.getStatusChamado()).isEqualTo(StatusChamado.ABERTO);
+
+        // Docente abre sem informar docente presente (não obrigatório)
+        Chamado docenteChamado = Chamado.abrirManutencaoManual(
+                "CHM-20261208-012",
+                30L,
+                false,
+                null,
+                1L,
+                51L,
+                CategoriaProblema.REDE_INTERNET,
+                "Sem link Ethernet.",
+                AGORA);
+        assertThat(docenteChamado.getIdDocentePresente()).isNull();
+
+        // Triagem UC07 e UC07-E1 após triagem retorna para EM_ATENDIMENTO
+        Instant triagemEm = AGORA.plusSeconds(90);
+        docenteChamado.triar(CategoriaProblema.SOFTWARE, PrioridadeChamado.ALTA, 40L, triagemEm);
+        assertThat(docenteChamado.getStatusChamado()).isEqualTo(StatusChamado.EM_ATENDIMENTO);
+        assertThat(docenteChamado.getPrioridade()).isEqualTo(PrioridadeChamado.ALTA);
+        assertThat(docenteChamado.getIdTecnicoAtribuido()).isEqualTo(40L);
+        assertThat(docenteChamado.getDataTriagem()).isEqualTo(triagemEm);
+
+        docenteChamado.solicitarInformacao(AGORA.plusSeconds(120));
+        assertThat(docenteChamado.getStatusChamado()).isEqualTo(StatusChamado.AGUARDANDO_INFORMACAO);
+        docenteChamado.responderInformacao(AGORA.plusSeconds(150));
+        assertThat(docenteChamado.getStatusChamado()).isEqualTo(StatusChamado.EM_ATENDIMENTO);
+
+        Instant concluidoEm = AGORA.plusSeconds(300);
+        docenteChamado.concluirPorOrdemServico(concluidoEm);
+        assertThat(docenteChamado.getStatusChamado()).isEqualTo(StatusChamado.CONCLUIDO);
+        assertThat(docenteChamado.getDataFechamento()).isEqualTo(concluidoEm);
+
+        assertThatThrownBy(() -> docenteChamado.triar(
+                CategoriaProblema.HARDWARE, PrioridadeChamado.CRITICA, 40L, concluidoEm.plusSeconds(10)))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> docenteChamado.solicitarInformacao(concluidoEm.plusSeconds(10)))
+                .isInstanceOf(BusinessRuleException.class);
+    }
 }

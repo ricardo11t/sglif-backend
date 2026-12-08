@@ -10,5 +10,9 @@ public interface ChamadoRepository {
 
     boolean existeChamadoManutencaoAbertoParaEquipamento(Long idEquipamento);
 
+    Optional<String> buscarProtocoloAtivoPorEquipamento(Long idEquipamento);
+
+    boolean possuiOrdemServicoVinculada(Long idChamado);
+
     Optional<Chamado> buscarMovimentacaoAbertaPorEquipamento(Long idEquipamento);
 }

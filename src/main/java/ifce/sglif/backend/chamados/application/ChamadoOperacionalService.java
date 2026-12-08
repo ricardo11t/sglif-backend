@@ -108,4 +108,14 @@ public class ChamadoOperacionalService {
                 agora);
         return chamadoRepository.salvar(chamado);
     }
+
+    @Transactional
+    public Chamado concluirChamadoPorOrdemServico(Long chamadoId) {
+        Chamado chamado = chamadoRepository.buscarPorId(chamadoId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "CHAMADO_NOT_FOUND",
+                        "Chamado vinculado à Ordem de Serviço não encontrado."));
+        chamado.concluirPorOrdemServico(clock.instant());
+        return chamadoRepository.salvar(chamado);
+    }
 }

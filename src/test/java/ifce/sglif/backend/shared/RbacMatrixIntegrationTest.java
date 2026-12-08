@@ -552,6 +552,249 @@ class RbacMatrixIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void enforceRbacMatrixAcrossAllPhase3Endpoints() throws Exception {
+        String suffix = shortId();
+        Usuario admin = criarUsuario("Rb3Admin", PerfilAcesso.ADMINISTRADOR);
+        Usuario docente = criarUsuario("Rb3Docente", PerfilAcesso.DOCENTE);
+        Usuario tecnico = criarUsuario("Rb3Tecnico", PerfilAcesso.TECNICO);
+        Usuario aluno = criarUsuario("Rb3Aluno", PerfilAcesso.ALUNO);
+        Usuario alunoOutro = criarUsuario("Rb3AluOut", PerfilAcesso.ALUNO);
+        Usuario paraInativar = criarUsuario("Rb3Revog", PerfilAcesso.TECNICO);
+
+        String adminToken = login(admin.getEmailInstitucional().valor());
+        String docenteToken = login(docente.getEmailInstitucional().valor());
+        String tecnicoToken = login(tecnico.getEmailInstitucional().valor());
+        String alunoToken = login(aluno.getEmailInstitucional().valor());
+        String alunoOutroToken = login(alunoOutro.getEmailInstitucional().valor());
+        String revogadoToken = login(paraInativar.getEmailInstitucional().valor());
+
+        paraInativar.inativar(Instant.now());
+        usuarioRepository.salvar(paraInativar);
+
+        Laboratorio lab = laboratorioRepository.salvar(Laboratorio.criar(
+                "Lab Rbac3 " + suffix, "R3-" + suffix, "401", "Redes", 20,
+                StatusLaboratorio.ATIVO, null, Instant.now()));
+
+        // /api/v1/usuarios/tecnicos-ativos -> ADMIN e TECNICO apenas
+        assertAnonymous401AndInactive401(() -> get("/api/v1/usuarios/tecnicos-ativos"), revogadoToken);
+        mockMvc.perform(get("/api/v1/usuarios/tecnicos-ativos")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + alunoToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/usuarios/tecnicos-ativos")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + docenteToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/usuarios/tecnicos-ativos")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tecnicoToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/usuarios/tecnicos-ativos")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        // /api/v1/chamados e opcoes -> 4 perfis autenticados (com isolamento por proprietário)
+        assertAnonymous401AndInactive401(() -> get("/api/v1/chamados"), revogadoToken);
+        assertAnonymous401AndInactive401(
+                () -> get("/api/v1/chamados/laboratorios/{labId}/equipamentos-opcoes", lab.getId()), revogadoToken);
+        assertAnonymous401AndInactive401(
+                () -> post("/api/v1/chamados").contentType(MediaType.APPLICATION_JSON).content("{}"), revogadoToken);
+
+        MvcResult chRes = mockMvc.perform(post("/api/v1/chamados")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + alunoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "idLabOrigem": %d,
+                                  "idDocentePresente": %d,
+                                  "categoriaProblema": "OUTROS",
+                                  "descricaoJustificativa": "Chamado RBAC Fase 3."
+                                }
+                                """.formatted(lab.getId(), docente.getId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long chId = objectMapper.readTree(chRes.getResponse().getContentAsString()).get("id").asLong();
+
+        assertAnonymous401AndInactive401(() -> get("/api/v1/chamados/{id}", chId), revogadoToken);
+        mockMvc.perform(get("/api/v1/chamados/{id}", chId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + alunoOutroToken))
+                .andExpect(status().isForbidden());
+
+        // Triagem, solicitar-informacao, comentarios -> apenas ADMIN e TECNICO
+        String triarJson = """
+                {
+                  "categoriaProblema": "HARDWARE",
+                  "prioridade": "MEDIA",
+                  "idTecnicoAtribuido": %d
+                }
+                """.formatted(tecnico.getId());
+        String msgJson = """
+                {"mensagem": "Mensagem de teste RBAC."}
+                """;
+
+        assertAnonymous401AndInactive401(
+                () -> patch("/api/v1/chamados/{id}/triar", chId)
+                        .contentType(MediaType.APPLICATION_JSON).content(triarJson),
+                revogadoToken);
+        assertAnonymous401AndInactive401(
+                () -> post("/api/v1/chamados/{id}/solicitar-informacao", chId)
+                        .contentType(MediaType.APPLICATION_JSON).content(msgJson),
+                revogadoToken);
+        assertAnonymous401AndInactive401(
+                () -> post("/api/v1/chamados/{id}/comentarios", chId)
+                        .contentType(MediaType.APPLICATION_JSON).content(msgJson),
+                revogadoToken);
+
+        for (String forbiddenToken : List.of(alunoToken, docenteToken)) {
+            mockMvc.perform(patch("/api/v1/chamados/{id}/triar", chId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(triarJson))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/chamados/{id}/solicitar-informacao", chId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(msgJson))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/chamados/{id}/comentarios", chId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(msgJson))
+                    .andExpect(status().isForbidden());
+        }
+
+        // Solicita info + resposta bloqueada a terceiros (outro aluno / docente / técnico não solicitante)
+        mockMvc.perform(post("/api/v1/chamados/{id}/solicitar-informacao", chId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tecnicoToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(msgJson))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/chamados/{id}/responder-informacao", chId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + alunoOutroToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(msgJson))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chamados/{id}/responder-informacao", chId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + docenteToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(msgJson))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chamados/{id}/responder-informacao", chId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + alunoToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(msgJson))
+                .andExpect(status().isOk());
+
+        // Cancelamento proibido para outro aluno -> 403
+        mockMvc.perform(post("/api/v1/chamados/{id}/cancelar", chId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + alunoOutroToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"motivoCancelamento": "Terceiro"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        // Triar para viabilizar OS
+        mockMvc.perform(patch("/api/v1/chamados/{id}/triar", chId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tecnicoToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(triarJson))
+                .andExpect(status().isOk());
+
+        // /api/v1/ordens-servico/** -> ADMIN e TECNICO apenas (DOCENTE e ALUNO -> 403)
+        assertAnonymous401AndInactive401(() -> get("/api/v1/ordens-servico"), revogadoToken);
+        assertAnonymous401AndInactive401(
+                () -> post("/api/v1/ordens-servico").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idChamado": %d}
+                                """.formatted(chId)),
+                revogadoToken);
+        for (String forbiddenToken : List.of(alunoToken, docenteToken)) {
+            mockMvc.perform(get("/api/v1/ordens-servico")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/ordens-servico")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"idChamado": %d}
+                                    """.formatted(chId)))
+                    .andExpect(status().isForbidden());
+        }
+
+        MvcResult osRes = mockMvc.perform(post("/api/v1/ordens-servico")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tecnicoToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idChamado": %d}
+                                """.formatted(chId)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long osId = objectMapper.readTree(osRes.getResponse().getContentAsString()).get("id").asLong();
+
+        assertAnonymous401AndInactive401(() -> get("/api/v1/ordens-servico/{id}", osId), revogadoToken);
+        for (String forbiddenToken : List.of(alunoToken, docenteToken)) {
+            mockMvc.perform(get("/api/v1/ordens-servico/{id}", osId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(patch("/api/v1/ordens-servico/{id}/diagnostico", osId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"diagnosticoTecnico": "Teste"}
+                                    """))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/ordens-servico/{id}/pausar", osId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"motivo": "Teste"}
+                                    """))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/ordens-servico/{id}/retomar", osId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/ordens-servico/{id}/baixas-peca", osId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"descricaoPeca": "Cabo", "quantidade": 1}
+                                    """))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/ordens-servico/{id}/encerrar", osId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken))
+                    .andExpect(status().isForbidden());
+        }
+
+        // /api/v1/pecas-estoque/** -> ADMIN/TECNICO para consulta/edição/entrada; ADMIN exclusivo para inativar
+        String pecaJson = """
+                {
+                  "codigoSku": "RB3-%s",
+                  "nomeDescricao": "Fonte Teste RBAC",
+                  "categoria": "Fontes",
+                  "quantidadeDisponivel": 4,
+                  "estoqueMinimo": 1
+                }
+                """.formatted(suffix.toUpperCase());
+        assertAnonymous401AndInactive401(() -> get("/api/v1/pecas-estoque"), revogadoToken);
+        assertAnonymous401AndInactive401(
+                () -> post("/api/v1/pecas-estoque").contentType(MediaType.APPLICATION_JSON).content(pecaJson),
+                revogadoToken);
+        for (String forbiddenToken : List.of(alunoToken, docenteToken)) {
+            mockMvc.perform(get("/api/v1/pecas-estoque")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/pecas-estoque")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbiddenToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(pecaJson))
+                    .andExpect(status().isForbidden());
+        }
+
+        MvcResult pecaRes = mockMvc.perform(post("/api/v1/pecas-estoque")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tecnicoToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(pecaJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long pecaId = objectMapper.readTree(pecaRes.getResponse().getContentAsString()).get("id").asLong();
+
+        assertAdminOnly(
+                () -> patch("/api/v1/pecas-estoque/{id}/inativar", pecaId),
+                alunoToken, docenteToken, tecnicoToken, revogadoToken);
+        mockMvc.perform(patch("/api/v1/pecas-estoque/{id}/inativar", pecaId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+    }
+
     private void assertAnonymous401AndInactive401(
             Supplier<? extends AbstractMockHttpServletRequestBuilder<?>> requestFactory,
             String revogadoToken) throws Exception {

@@ -155,6 +155,31 @@ public class EquipamentoAtivo {
         this.atualizadoEm = agora;
     }
 
+    public void iniciarManutencao(Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (this.statusOperacional == StatusOperacionalEquipamento.INATIVO
+                || this.statusOperacional == StatusOperacionalEquipamento.EM_TRANSFERENCIA
+                || this.statusOperacional == StatusOperacionalEquipamento.EM_MANUTENCAO) {
+            throw new BusinessRuleException(
+                    "EQUIPAMENTO_NAO_PODE_ENTRAR_MANUTENCAO",
+                    "Equipamento em status " + this.statusOperacional + " não pode iniciar nova manutenção.");
+        }
+        this.statusOperacional = StatusOperacionalEquipamento.EM_MANUTENCAO;
+        this.atualizadoEm = agora;
+    }
+
+    public void concluirManutencao(Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (this.statusOperacional != StatusOperacionalEquipamento.EM_MANUTENCAO
+                && this.statusOperacional != StatusOperacionalEquipamento.COM_DEFEITO) {
+            throw new BusinessRuleException(
+                    "EQUIPAMENTO_NAO_EM_MANUTENCAO",
+                    "Apenas equipamentos em manutenção ou com defeito retornam a OPERACIONAL ao concluir OS.");
+        }
+        this.statusOperacional = StatusOperacionalEquipamento.OPERACIONAL;
+        this.atualizadoEm = agora;
+    }
+
     public void iniciarTransferencia(
             Long idLaboratorioDestino,
             StatusLaboratorio statusDestino,

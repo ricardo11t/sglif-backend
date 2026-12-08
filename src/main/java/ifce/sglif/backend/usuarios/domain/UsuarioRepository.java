@@ -37,5 +37,7 @@ public interface UsuarioRepository {
 
     List<UsuarioResumo> listarDocentesAtivos(String busca);
 
+    List<UsuarioResumo> listarTecnicosAtivos(String busca);
+
     boolean existeAdministradorAtivo();
 }

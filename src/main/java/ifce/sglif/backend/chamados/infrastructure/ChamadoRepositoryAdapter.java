@@ -55,6 +55,43 @@ public class ChamadoRepositoryAdapter implements ChamadoRepository {
     }
 
     @Override
+    public Optional<String> buscarProtocoloAtivoPorEquipamento(Long idEquipamento) {
+        if (idEquipamento == null) {
+            return Optional.empty();
+        }
+        return jdbcClient.sql("""
+                SELECT c.protocolo
+                FROM chamado c
+                WHERE c.id_equipamento = :idEquipamento
+                  AND c.tipo_chamado IN ('MANUTENCAO', 'MOVIMENTACAO')
+                  AND c.status_chamado IN ('ABERTO', 'EM_ATENDIMENTO', 'AGUARDANDO_INFORMACAO')
+                ORDER BY CASE WHEN c.tipo_chamado = 'MANUTENCAO' THEN 0 ELSE 1 END,
+                         c.data_abertura DESC
+                LIMIT 1
+                """)
+                .param("idEquipamento", idEquipamento)
+                .query(String.class)
+                .optional();
+    }
+
+    @Override
+    public boolean possuiOrdemServicoVinculada(Long idChamado) {
+        if (idChamado == null) {
+            return false;
+        }
+        Integer exists = jdbcClient.sql("""
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM ordem_servico os
+                    WHERE os.id_chamado = :idChamado
+                ) THEN 1 ELSE 0 END
+                """)
+                .param("idChamado", idChamado)
+                .query(Integer.class)
+                .single();
+        return exists != null && exists == 1;
+    }
+
+    @Override
     public Optional<Chamado> buscarMovimentacaoAbertaPorEquipamento(Long idEquipamento) {
         if (idEquipamento == null) {
             return Optional.empty();

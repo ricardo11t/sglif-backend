@@ -9,6 +9,7 @@ import ifce.sglif.backend.usuarios.application.BuscarUsuarioPorIdUseCase;
 import ifce.sglif.backend.usuarios.application.CriarUsuarioUseCase;
 import ifce.sglif.backend.usuarios.application.ImportarUsuariosLoteUseCase;
 import ifce.sglif.backend.usuarios.application.ListarDocentesAtivosUseCase;
+import ifce.sglif.backend.usuarios.application.ListarTecnicosAtivosUseCase;
 import ifce.sglif.backend.usuarios.application.ListarUsuariosUseCase;
 import ifce.sglif.backend.usuarios.domain.PerfilAcesso;
 import ifce.sglif.backend.usuarios.domain.StatusConta;
@@ -37,6 +38,7 @@ public class UsuarioController {
 
     private final ListarUsuariosUseCase listarUsuariosUseCase;
     private final ListarDocentesAtivosUseCase listarDocentesAtivosUseCase;
+    private final ListarTecnicosAtivosUseCase listarTecnicosAtivosUseCase;
     private final BuscarUsuarioPorIdUseCase buscarUsuarioPorIdUseCase;
     private final CriarUsuarioUseCase criarUsuarioUseCase;
     private final AtualizarUsuarioUseCase atualizarUsuarioUseCase;
@@ -46,6 +48,7 @@ public class UsuarioController {
     public UsuarioController(
             ListarUsuariosUseCase listarUsuariosUseCase,
             ListarDocentesAtivosUseCase listarDocentesAtivosUseCase,
+            ListarTecnicosAtivosUseCase listarTecnicosAtivosUseCase,
             BuscarUsuarioPorIdUseCase buscarUsuarioPorIdUseCase,
             CriarUsuarioUseCase criarUsuarioUseCase,
             AtualizarUsuarioUseCase atualizarUsuarioUseCase,
@@ -53,6 +56,7 @@ public class UsuarioController {
             ImportarUsuariosLoteUseCase importarUsuariosLoteUseCase) {
         this.listarUsuariosUseCase = listarUsuariosUseCase;
         this.listarDocentesAtivosUseCase = listarDocentesAtivosUseCase;
+        this.listarTecnicosAtivosUseCase = listarTecnicosAtivosUseCase;
         this.buscarUsuarioPorIdUseCase = buscarUsuarioPorIdUseCase;
         this.criarUsuarioUseCase = criarUsuarioUseCase;
         this.atualizarUsuarioUseCase = atualizarUsuarioUseCase;
@@ -83,6 +87,15 @@ public class UsuarioController {
             @RequestParam(required = false) String busca) {
         return listarDocentesAtivosUseCase.executar(busca).stream()
                 .map(DocenteOptionResponse::from)
+                .toList();
+    }
+
+    @GetMapping("/tecnicos-ativos")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'TECNICO')")
+    public List<TecnicoOptionResponse> listarTecnicosAtivos(
+            @RequestParam(required = false) String busca) {
+        return listarTecnicosAtivosUseCase.executar(busca).stream()
+                .map(TecnicoOptionResponse::from)
                 .toList();
     }
 

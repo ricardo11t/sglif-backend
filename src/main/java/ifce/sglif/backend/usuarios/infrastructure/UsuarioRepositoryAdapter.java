@@ -154,6 +154,15 @@ public class UsuarioRepositoryAdapter implements UsuarioRepository {
 
     @Override
     public List<UsuarioResumo> listarDocentesAtivos(String busca) {
+        return listarAtivosPorPerfis("u.perfil_acesso = 'DOCENTE'", busca);
+    }
+
+    @Override
+    public List<UsuarioResumo> listarTecnicosAtivos(String busca) {
+        return listarAtivosPorPerfis("u.perfil_acesso IN ('TECNICO', 'ADMINISTRADOR')", busca);
+    }
+
+    private List<UsuarioResumo> listarAtivosPorPerfis(String perfilClause, String busca) {
         StringBuilder sql = new StringBuilder("""
                 SELECT u.id_usuario,
                        u.nome_completo,
@@ -164,9 +173,7 @@ public class UsuarioRepositoryAdapter implements UsuarioRepository {
                        u.data_cadastro,
                        u.atualizado_em
                 FROM usuario u
-                WHERE u.perfil_acesso = 'DOCENTE'
-                  AND u.status_conta = 'ATIVO'
-                """);
+                WHERE\s""").append(perfilClause).append(" AND u.status_conta = 'ATIVO' ");
         Map<String, Object> params = new LinkedHashMap<>();
         if (busca != null && !busca.isBlank()) {
             sql.append("""

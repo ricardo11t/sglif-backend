@@ -85,4 +85,27 @@ class EquipamentoAtivoTest {
         assertThatThrownBy(() -> emManutencao.marcarOperacional(AGORA))
                 .isInstanceOf(BusinessRuleException.class);
     }
+
+    @Test
+    void deveExecutarCicloDeManutencaoDe02ECriticarTransicoesInvalidas() {
+        EquipamentoAtivo eq = EquipamentoAtivo.criar(1L, "PAT-700", null, "Osciloscópio", "Tektronix", AGORA);
+
+        assertThatThrownBy(() -> eq.concluirManutencao(AGORA.plusSeconds(10)))
+                .isInstanceOf(BusinessRuleException.class);
+
+        eq.iniciarManutencao(AGORA.plusSeconds(20));
+        assertThat(eq.getStatusOperacional()).isEqualTo(StatusOperacionalEquipamento.EM_MANUTENCAO);
+
+        eq.concluirManutencao(AGORA.plusSeconds(40));
+        assertThat(eq.getStatusOperacional()).isEqualTo(StatusOperacionalEquipamento.OPERACIONAL);
+
+        eq.inativar(false, AGORA.plusSeconds(50));
+        assertThatThrownBy(() -> eq.iniciarManutencao(AGORA.plusSeconds(60)))
+                .isInstanceOf(BusinessRuleException.class);
+
+        EquipamentoAtivo transferindo = EquipamentoAtivo.criar(1L, "PAT-701", null, "Switch", "TP-Link", AGORA);
+        transferindo.iniciarTransferencia(2L, StatusLaboratorio.ATIVO, false, AGORA.plusSeconds(10));
+        assertThatThrownBy(() -> transferindo.iniciarManutencao(AGORA.plusSeconds(20)))
+                .isInstanceOf(BusinessRuleException.class);
+    }
 }
