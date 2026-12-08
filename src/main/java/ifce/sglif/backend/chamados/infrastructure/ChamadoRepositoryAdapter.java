@@ -92,6 +92,27 @@ public class ChamadoRepositoryAdapter implements ChamadoRepository {
     }
 
     @Override
+    public Optional<String> buscarProtocoloSolicitacaoAcessoAtiva(Long idDocente, Long idLaboratorio) {
+        if (idDocente == null || idLaboratorio == null) {
+            return Optional.empty();
+        }
+        return jdbcClient.sql("""
+                SELECT c.protocolo
+                FROM chamado c
+                WHERE c.id_solicitante = :idDocente
+                  AND c.id_lab_origem = :idLaboratorio
+                  AND c.tipo_chamado = 'SOLICITACAO_ACESSO'
+                  AND c.status_chamado IN ('ABERTO', 'EM_ATENDIMENTO', 'AGUARDANDO_INFORMACAO')
+                ORDER BY c.data_abertura DESC
+                LIMIT 1
+                """)
+                .param("idDocente", idDocente)
+                .param("idLaboratorio", idLaboratorio)
+                .query(String.class)
+                .optional();
+    }
+
+    @Override
     public Optional<Chamado> buscarMovimentacaoAbertaPorEquipamento(Long idEquipamento) {
         if (idEquipamento == null) {
             return Optional.empty();

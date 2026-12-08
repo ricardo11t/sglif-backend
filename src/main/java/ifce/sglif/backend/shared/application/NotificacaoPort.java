@@ -9,4 +9,8 @@ public interface NotificacaoPort {
     void notificarDocenteChamadoAberto(ChamadoAbertoComDocenteEvent event);
 
     void notificarAdminFaltaPeca(OrdemServicoAguardandoPecaEvent event);
+
+    void notificarSolicitacaoAcesso(SolicitacaoAcessoCriadaEvent event);
+
+    void notificarDecisaoSolicitacaoAcesso(SolicitacaoAcessoDecididaEvent event);
 }

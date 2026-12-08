@@ -75,6 +75,7 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> {
             auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
             auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll();
+            auth.requestMatchers(HttpMethod.GET, "/api/v1/public/laboratorios", "/api/v1/public/laboratorios/**").permitAll();
             if (swaggerEnabled) {
                 auth.requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll();
             }

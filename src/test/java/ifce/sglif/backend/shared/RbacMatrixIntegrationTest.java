@@ -24,6 +24,7 @@ import ifce.sglif.backend.usuarios.domain.UsuarioRepository;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -791,6 +792,110 @@ class RbacMatrixIntegrationTest {
                 () -> patch("/api/v1/pecas-estoque/{id}/inativar", pecaId),
                 alunoToken, docenteToken, tecnicoToken, revogadoToken);
         mockMvc.perform(patch("/api/v1/pecas-estoque/{id}/inativar", pecaId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void enforceRbacMatrixAcrossAllPhase4Endpoints() throws Exception {
+        String suffix = shortId();
+        Usuario admin = criarUsuario("Rb4Admin", PerfilAcesso.ADMINISTRADOR);
+        Usuario docente = criarUsuario("Rb4Docente", PerfilAcesso.DOCENTE);
+        Usuario docenteOutro = criarUsuario("Rb4DocOut", PerfilAcesso.DOCENTE);
+        Usuario tecnico = criarUsuario("Rb4Tecnico", PerfilAcesso.TECNICO);
+        Usuario aluno = criarUsuario("Rb4Aluno", PerfilAcesso.ALUNO);
+        Usuario paraInativar = criarUsuario("Rb4Revog", PerfilAcesso.DOCENTE);
+
+        String adminToken = login(admin.getEmailInstitucional().valor());
+        String docenteToken = login(docente.getEmailInstitucional().valor());
+        String docenteOutroToken = login(docenteOutro.getEmailInstitucional().valor());
+        String tecnicoToken = login(tecnico.getEmailInstitucional().valor());
+        String alunoToken = login(aluno.getEmailInstitucional().valor());
+        String revogadoToken = login(paraInativar.getEmailInstitucional().valor());
+
+        paraInativar.inativar(Instant.now());
+        usuarioRepository.salvar(paraInativar);
+
+        Laboratorio lab = laboratorioRepository.salvar(Laboratorio.criar(
+                "Lab Rbac4 " + suffix, "R4-" + suffix, "501", "Telemática", 25,
+                StatusLaboratorio.ATIVO, null, Instant.now()));
+
+        // 1. /api/v1/public/laboratorios/** -> GET público sem JWT; escrita bloqueada
+        mockMvc.perform(get("/api/v1/public/laboratorios")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/public/laboratorios/filtros")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/public/laboratorios/{id}", lab.getId())).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/public/laboratorios/{id}", lab.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + alunoToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/public/laboratorios")).andExpect(status().isUnauthorized());
+
+        // 2. /api/v1/dashboard/** -> exclusivo ADMINISTRADOR
+        assertAdminOnly(() -> get("/api/v1/dashboard/metricas"), alunoToken, docenteToken, tecnicoToken, revogadoToken);
+        assertAdminOnly(() -> get("/api/v1/dashboard/filtros"), alunoToken, docenteToken, tecnicoToken, revogadoToken);
+        mockMvc.perform(get("/api/v1/dashboard/metricas")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/dashboard/filtros")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        // 3. /api/v1/solicitacoes-acesso/**
+        LocalDate hoje = LocalDate.now();
+        String solJson = """
+                {
+                  "idLaboratorio": %d,
+                  "periodoAcessoInicio": "%s",
+                  "periodoAcessoFim": "%s",
+                  "justificativa": "Solicitação de acesso RBAC Fase 4."
+                }
+                """.formatted(lab.getId(), hoje, hoje.plusDays(7));
+
+        assertAnonymous401AndInactive401(() -> get("/api/v1/solicitacoes-acesso"), revogadoToken);
+        assertAnonymous401AndInactive401(
+                () -> post("/api/v1/solicitacoes-acesso").contentType(MediaType.APPLICATION_JSON).content(solJson),
+                revogadoToken);
+
+        for (String forbidden : List.of(alunoToken, tecnicoToken)) {
+            mockMvc.perform(get("/api/v1/solicitacoes-acesso")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbidden))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/v1/solicitacoes-acesso")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbidden)
+                            .contentType(MediaType.APPLICATION_JSON).content(solJson))
+                    .andExpect(status().isForbidden());
+        }
+        // ADMIN não abre solicitação docente (POST /) -> 403
+        mockMvc.perform(post("/api/v1/solicitacoes-acesso")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(solJson))
+                .andExpect(status().isForbidden());
+
+        MvcResult solRes = mockMvc.perform(post("/api/v1/solicitacoes-acesso")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + docenteToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(solJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long solId = objectMapper.readTree(solRes.getResponse().getContentAsString()).get("id").asLong();
+
+        assertAnonymous401AndInactive401(() -> get("/api/v1/solicitacoes-acesso/{id}", solId), revogadoToken);
+        for (String forbidden : List.of(alunoToken, tecnicoToken, docenteOutroToken)) {
+            mockMvc.perform(get("/api/v1/solicitacoes-acesso/{id}", solId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + forbidden))
+                    .andExpect(status().isForbidden());
+        }
+
+        assertAdminOnly(
+                () -> post("/api/v1/solicitacoes-acesso/{id}/aprovar", solId),
+                alunoToken, docenteToken, tecnicoToken, revogadoToken);
+        assertAdminOnly(
+                () -> post("/api/v1/solicitacoes-acesso/{id}/indeferir", solId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"motivo": "Teste RBAC"}
+                                """),
+                alunoToken, docenteToken, tecnicoToken, revogadoToken);
+
+        mockMvc.perform(post("/api/v1/solicitacoes-acesso/{id}/aprovar", solId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk());
     }

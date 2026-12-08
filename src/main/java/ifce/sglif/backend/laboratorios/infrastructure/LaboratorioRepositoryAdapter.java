@@ -107,6 +107,8 @@ public class LaboratorioRepositoryAdapter implements LaboratorioRepository {
                         WHERE dl.id_laboratorio = l.id_laboratorio
                           AND dl.id_docente = :idDocente
                           AND dl.ativo = TRUE
+                          AND (dl.data_inicio_acesso IS NULL OR dl.data_inicio_acesso <= CURRENT_DATE)
+                          AND (dl.data_fim_acesso IS NULL OR dl.data_fim_acesso >= CURRENT_DATE)
                     ) AS vinculado_ao_docente
                     """;
             pageParams.put("idDocente", idDocenteParaFlag);
@@ -143,7 +145,24 @@ public class LaboratorioRepositoryAdapter implements LaboratorioRepository {
 
     @Override
     public boolean docentePossuiVinculoAtivo(Long idLaboratorio, Long idDocente) {
-        return vinculoJpaRepository.existsByIdLaboratorioAndIdDocenteAndAtivoTrue(idLaboratorio, idDocente);
+        if (idLaboratorio == null || idDocente == null) {
+            return false;
+        }
+        Integer exists = jdbcClient.sql("""
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM docente_laboratorio dl
+                    WHERE dl.id_laboratorio = :idLaboratorio
+                      AND dl.id_docente = :idDocente
+                      AND dl.ativo = TRUE
+                      AND (dl.data_inicio_acesso IS NULL OR dl.data_inicio_acesso <= CURRENT_DATE)
+                      AND (dl.data_fim_acesso IS NULL OR dl.data_fim_acesso >= CURRENT_DATE)
+                ) THEN 1 ELSE 0 END
+                """)
+                .param("idLaboratorio", idLaboratorio)
+                .param("idDocente", idDocente)
+                .query(Integer.class)
+                .single();
+        return exists != null && exists == 1;
     }
 
     private LaboratorioResumo mapResumo(ResultSet rs) throws SQLException {

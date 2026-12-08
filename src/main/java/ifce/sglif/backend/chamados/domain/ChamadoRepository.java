@@ -14,5 +14,7 @@ public interface ChamadoRepository {
 
     boolean possuiOrdemServicoVinculada(Long idChamado);
 
+    Optional<String> buscarProtocoloSolicitacaoAcessoAtiva(Long idDocente, Long idLaboratorio);
+
     Optional<Chamado> buscarMovimentacaoAbertaPorEquipamento(Long idEquipamento);
 }

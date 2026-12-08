@@ -108,6 +108,21 @@ public class VinculoDocente {
         this.excluidoEm = agora;
     }
 
+    public boolean estaVigenteEm(LocalDate data) {
+        Objects.requireNonNull(data, "data obrigatória");
+        if (!this.ativo) {
+            return false;
+        }
+        boolean aposInicio = this.dataInicioAcesso == null || !data.isBefore(this.dataInicioAcesso);
+        boolean antesFim = this.dataFimAcesso == null || !data.isAfter(this.dataFimAcesso);
+        return aposInicio && antesFim;
+    }
+
+    public boolean estaExpiradoEm(LocalDate data) {
+        Objects.requireNonNull(data, "data obrigatória");
+        return this.dataFimAcesso != null && data.isAfter(this.dataFimAcesso);
+    }
+
     public Long getId() {
         return id;
     }

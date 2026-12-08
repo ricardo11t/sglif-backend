@@ -52,7 +52,7 @@ public class VinculoDocenteRepositoryAdapter implements VinculoDocenteRepository
 
     @Override
     public VinculoDocente salvar(VinculoDocente vinculo) {
-        return mapper.toDomain(jpaRepository.save(mapper.toEntity(vinculo)));
+        return mapper.toDomain(jpaRepository.saveAndFlush(mapper.toEntity(vinculo)));
     }
 
     @Override
@@ -72,6 +72,39 @@ public class VinculoDocenteRepositoryAdapter implements VinculoDocenteRepository
     public boolean existeVinculoAtivoSemDisciplina(Long idDocente, Long idLaboratorio, TipoVinculo tipoVinculo) {
         return jpaRepository.existsByIdDocenteAndIdLaboratorioAndTipoVinculoAndIdDisciplinaIsNullAndAtivoTrue(
                 idDocente, idLaboratorio, tipoVinculo);
+    }
+
+    @Override
+    public boolean existeVinculoVigenteOuFuturo(Long idDocente, Long idLaboratorio, LocalDate hoje) {
+        if (idDocente == null || idLaboratorio == null) {
+            return false;
+        }
+        Integer exists = jdbcClient.sql("""
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM docente_laboratorio dl
+                    WHERE dl.id_docente = :idDocente
+                      AND dl.id_laboratorio = :idLaboratorio
+                      AND dl.ativo = TRUE
+                      AND (dl.data_fim_acesso IS NULL OR dl.data_fim_acesso >= :hoje)
+                ) THEN 1 ELSE 0 END
+                """)
+                .param("idDocente", idDocente)
+                .param("idLaboratorio", idLaboratorio)
+                .param("hoje", hoje)
+                .query(Integer.class)
+                .single();
+        return exists != null && exists == 1;
+    }
+
+    @Override
+    public Optional<VinculoDocente> buscarSolicitacaoTemporariaAtiva(Long idDocente, Long idLaboratorio) {
+        if (idDocente == null || idLaboratorio == null) {
+            return Optional.empty();
+        }
+        return jpaRepository
+                .findFirstByIdDocenteAndIdLaboratorioAndTipoVinculoAndIdDisciplinaIsNullAndAtivoTrue(
+                        idDocente, idLaboratorio, TipoVinculo.SOLICITACAO_TEMPORARIA)
+                .map(mapper::toDomain);
     }
 
     @Override

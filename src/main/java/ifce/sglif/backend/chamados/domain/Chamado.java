@@ -196,6 +196,55 @@ public class Chamado {
                 + ").";
     }
 
+    public static String formatUc04E1(String protocolo) {
+        String ref = (protocolo == null || protocolo.isBlank()) ? "SEM_PROTOCOLO" : protocolo.trim();
+        return "Você já possui uma solicitação em andamento para este laboratório (Protocolo #"
+                + ref
+                + ")";
+    }
+
+    public static Chamado abrirSolicitacaoAcesso(
+            String protocolo,
+            Long idDocenteSolicitante,
+            Long idLaboratorio,
+            LocalDate periodoInicio,
+            LocalDate periodoFim,
+            String justificativa,
+            Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (periodoInicio == null || periodoFim == null) {
+            throw new BusinessRuleException(
+                    "PERIODO_ACESSO_OBRIGATORIO",
+                    "Informe as datas de início e fim do período de acesso pretendido.");
+        }
+        if (periodoFim.isBefore(periodoInicio)) {
+            throw new BusinessRuleException(
+                    "INVALID_ACCESS_PERIOD",
+                    "Data final de acesso deve ser igual ou posterior à data inicial.");
+        }
+        return new Chamado(
+                null,
+                protocolo,
+                CategoriaProblema.OUTROS,
+                null,
+                idDocenteSolicitante,
+                null,
+                idLaboratorio,
+                null,
+                null,
+                TipoChamado.SOLICITACAO_ACESSO,
+                PrioridadeChamado.MEDIA,
+                StatusChamado.ABERTO,
+                justificativa,
+                null,
+                periodoInicio,
+                periodoFim,
+                agora,
+                null,
+                null,
+                agora);
+    }
+
     public static Chamado reconstituir(
             Long id,
             String protocolo,
@@ -348,6 +397,47 @@ public class Chamado {
                     "O chamado deve estar EM_ATENDIMENTO para ser concluído pela Ordem de Serviço.");
         }
         this.statusChamado = StatusChamado.CONCLUIDO;
+        this.dataFechamento = agora;
+        this.atualizadoEm = agora;
+    }
+
+    public void aprovarSolicitacaoAcesso(Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (tipoChamado != TipoChamado.SOLICITACAO_ACESSO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "Aprovação de acesso aplica-se somente a solicitações de acesso.");
+        }
+        if (statusChamado != StatusChamado.ABERTO && statusChamado != StatusChamado.EM_ATENDIMENTO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "Esta solicitação de acesso já foi encerrada anteriormente.");
+        }
+        this.statusChamado = StatusChamado.CONCLUIDO;
+        this.dataFechamento = agora;
+        this.atualizadoEm = agora;
+    }
+
+    public void indeferirSolicitacaoAcesso(String motivo, Instant agora) {
+        Objects.requireNonNull(agora, "agora obrigatório");
+        if (tipoChamado != TipoChamado.SOLICITACAO_ACESSO) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "Indeferimento aplica-se somente a solicitações de acesso.");
+        }
+        String motivoNormalizado = normalizeNullable(motivo);
+        if (motivoNormalizado == null) {
+            throw new BusinessRuleException(
+                    "MOTIVO_INDEFERIMENTO_OBRIGATORIO",
+                    "O motivo do indeferimento é obrigatório.");
+        }
+        if (!statusChamado.isAberto()) {
+            throw new BusinessRuleException(
+                    "TRANSICAO_CHAMADO_INVALIDA",
+                    "Esta solicitação de acesso já foi encerrada anteriormente.");
+        }
+        this.statusChamado = StatusChamado.CANCELADO;
+        this.motivoCancelamento = motivoNormalizado;
         this.dataFechamento = agora;
         this.atualizadoEm = agora;
     }

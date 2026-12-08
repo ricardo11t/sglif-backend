@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ifce.sglif.backend.shared.domain.BusinessRuleException;
 import java.time.Instant;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 class ChamadoTest {
@@ -150,5 +151,41 @@ class ChamadoTest {
                 .isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> docenteChamado.solicitarInformacao(concluidoEm.plusSeconds(10)))
                 .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void deveExecutarFluxoDeSolicitacaoDeAcessoUc04EDuplicidadeUc04E1() {
+        LocalDate inicio = LocalDate.of(2026, 12, 10);
+        LocalDate fim = LocalDate.of(2026, 12, 20);
+
+        assertThatThrownBy(() -> Chamado.abrirSolicitacaoAcesso(
+                "CHM-20261208-050", 30L, 1L, fim, inicio, "Pesquisa", AGORA))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("igual ou posterior");
+
+        Chamado solicitacao = Chamado.abrirSolicitacaoAcesso(
+                "CHM-20261208-051", 30L, 1L, inicio, fim, "Projeto de extensão.", AGORA);
+        assertThat(solicitacao.getTipoChamado()).isEqualTo(TipoChamado.SOLICITACAO_ACESSO);
+        assertThat(solicitacao.getStatusChamado()).isEqualTo(StatusChamado.ABERTO);
+        assertThat(solicitacao.getPeriodoAcessoInicio()).isEqualTo(inicio);
+        assertThat(solicitacao.getPeriodoAcessoFim()).isEqualTo(fim);
+        assertThat(Chamado.formatUc04E1(solicitacao.getProtocolo()))
+                .isEqualTo("Você já possui uma solicitação em andamento para este laboratório (Protocolo #CHM-20261208-051)");
+
+        Instant aprovadoEm = AGORA.plusSeconds(120);
+        solicitacao.aprovarSolicitacaoAcesso(aprovadoEm);
+        assertThat(solicitacao.getStatusChamado()).isEqualTo(StatusChamado.CONCLUIDO);
+        assertThat(solicitacao.getDataFechamento()).isEqualTo(aprovadoEm);
+
+        assertThatThrownBy(() -> solicitacao.indeferirSolicitacaoAcesso("Tarde", aprovadoEm.plusSeconds(10)))
+                .isInstanceOf(BusinessRuleException.class);
+
+        Chamado paraIndeferir = Chamado.abrirSolicitacaoAcesso(
+                "CHM-20261208-052", 31L, 2L, inicio, fim, "Aula extra.", AGORA);
+        assertThatThrownBy(() -> paraIndeferir.indeferirSolicitacaoAcesso("   ", AGORA.plusSeconds(10)))
+                .isInstanceOf(BusinessRuleException.class);
+        paraIndeferir.indeferirSolicitacaoAcesso("Laboratório reservado no horário.", AGORA.plusSeconds(20));
+        assertThat(paraIndeferir.getStatusChamado()).isEqualTo(StatusChamado.CANCELADO);
+        assertThat(paraIndeferir.getMotivoCancelamento()).isEqualTo("Laboratório reservado no horário.");
     }
 }
