@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${APP_DB_USER}
+    password: ${APP_DB_PASSWORD}
+  flyway:
+    url: ${SPRING_DATASOURCE_URL}
+    user: ${MIGRATOR_DB_USER}
+    password: ${MIGRATOR_DB_PASSWORD}
+
+management:
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
+
+sglif:
+  jwt:
+    secret: ${JWT_SECRET}
+    cookie-secure: ${JWT_COOKIE_SECURE:false}

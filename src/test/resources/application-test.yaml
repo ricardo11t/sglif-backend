@@ -1,0 +1,7 @@
+sglif:
+  jwt:
+    secret: sglif-test-jwt-secret-key-minimum-32-bytes-0001
+    cookie-secure: false
+  bootstrap:
+    admin:
+      enabled: false

@@ -1,0 +1,22 @@
+services:
+  sglif-db:
+    image: postgres:17-alpine
+    container_name: sglif-backend-local-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sglif}
+      POSTGRES_USER: ${POSTGRES_USER:-sglif_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sglif_dev_pass}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - sglif_backend_local_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sglif_migrator} -d ${POSTGRES_DB:-sglif}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sglif_backend_local_pgdata:

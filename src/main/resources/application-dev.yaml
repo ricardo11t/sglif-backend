@@ -1,0 +1,34 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:sglif}
+    username: ${POSTGRES_USER:sglif_migrator}
+    password: ${POSTGRES_PASSWORD:sglif_dev_pass}
+  jpa:
+    show-sql: false
+
+logging:
+  level:
+    org.hibernate.SQL: DEBUG
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    enabled: true
+  api-docs:
+    enabled: true
+
+sglif:
+  cors:
+    allowed-origins:
+      - http://localhost:4200
+  jwt:
+    secret: ${JWT_SECRET:sglif-dev-jwt-secret-key-at-least-32-bytes-long}
+    cookie-secure: false
+  bootstrap:
+    admin:
+      enabled: ${SGLIF_BOOTSTRAP_ADMIN_ENABLED:true}
+      password: ${SGLIF_BOOTSTRAP_ADMIN_PASSWORD:Admin@123456}
